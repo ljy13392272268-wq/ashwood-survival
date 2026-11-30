@@ -1,0 +1,107 @@
+// ASHWOOD — Survive the Night. Every tuning number and colour in one place.
+// The playfield is a fixed 1280x720 logical area; the renderer scales it to the
+// window, so no rule below depends on the screen size.
+
+export const FIELD = { width: 1280, height: 720 };
+
+/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
+export const STEP = 1 / 60;
+
+/** One full day (dawn + day + dusk + night) lasts this long, in seconds. */
+export const DAY_LENGTH = 96;
+/** Survive this many nights and the run is won (play may continue endlessly). */
+export const NIGHTS_TO_WIN = 3;
+
+export const PLAYER = {
+  radius: 16,
+  speed: 230,
+  swingRange: 78,
+  swingArc: 1.9,
+  swingTime: 0.32,
+  swingCooldown: 0.38,
+  axeDamage: 12,
+  chopDamage: 1,
+  hurtCooldown: 0.9,
+};
+
+export const VITALS = {
+  healthMax: 100,
+  hungerMax: 100,
+  hungerDrain: 0.42, // hunger points per second while alive
+  starveDamage: 4.0, // health per second while hunger is 0 (beats a campfire's heal)
+  berryHunger: 26,
+  meatHunger: 12,
+  meatHealth: -6, // raw meat is risky food
+  cookedHunger: 38,
+  fireHeal: 2.5, // health per second resting by a lit campfire
+  shelterHeal: 2.0, // health per second resting by a shelter
+  wolfBite: 9,
+};
+
+/** Costs are [wood, stone, fiber]. */
+export const BUILD = {
+  campfire: { wood: 5, stone: 3, fiber: 0, name: 'Campfire', key: '1' },
+  shelter: { wood: 8, stone: 0, fiber: 4, name: 'Shelter', key: '2' },
+  spikes: { wood: 4, stone: 2, fiber: 0, name: 'Spikes', key: '3' },
+};
+
+export const NODE = {
+  treeHits: 4, // chops to fell a tree
+  rockHits: 4,
+  bushHits: 3, // picks to strip a berry bush
+  grassHits: 2,
+  treeWood: 2,
+  rockStone: 2,
+  bushBerry: 2,
+  grassFiber: 2,
+};
+
+export const WOLF = {
+  radius: 15,
+  speed: 168,
+  nightSpeed: 196,
+  health: 36,
+  biteCooldown: 1.1,
+  spawnIntervalNight: 9,
+  maxNight: 3,
+  fireFear: 150, // wolves will not come closer to a lit fire than this
+  meatDrop: 2,
+};
+
+export const PALETTE = {
+  backdrop: '#0d1420',
+  grassA: '#4a7a3f',
+  grassB: '#3f6d37',
+  grassC: '#557f46',
+  dirt: '#8a6f4d',
+  water: '#2e6f8e',
+  waterEdge: '#7fb8cc',
+  treeTrunk: '#6b4a2f',
+  treeLeaf: '#35802f',
+  treeLeaf2: '#43913a',
+  rock: '#8d8d94',
+  rockDark: '#6f6f76',
+  berry: '#d43d4e',
+  fiber: '#c9b458',
+  fireCore: '#ffcf5c',
+  fireMid: '#ff8a3c',
+  fireOut: '#e5532f',
+  player: '#e8b34a',
+  playerDark: '#7a5a2a',
+  wolf: '#9aa0ab',
+  wolfDark: '#6a707c',
+  wolfEye: '#ffd34d',
+  hudBg: 'rgba(12, 18, 28, 0.78)',
+  hudBorder: 'rgba(255, 255, 255, 0.16)',
+  text: '#f2ede0',
+  muted: '#b9c0a8',
+  danger: '#ff6b5e',
+  good: '#8fd07a',
+  gold: '#ffcf5c',
+  night: '#0a1230',
+};
+
+export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+
+/** Where the best run is kept between visits (this browser only). */
+export const BEST_KEY = 'ashwood.best';
