@@ -226,70 +226,74 @@ export function createRenderer(canvas) {
     ctx.fill();
     ctx.rotate(dir);
     ctx.scale(big, big);
-    // Tail.
+    // Tail: thick and up-curved, so the silhouette reads as a wolf and not
+    // a fish even at 400 px, where the thin legs and ears nearly vanish.
     ctx.strokeStyle = PALETTE.wolfDark;
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 6.5;
     ctx.beginPath();
-    ctx.moveTo(-20, 0);
-    ctx.quadraticCurveTo(-30, -6, -32, -12);
+    ctx.moveTo(-23, 0);
+    ctx.quadraticCurveTo(-34, -8, -36, -16);
     ctx.stroke();
-    // Four longer legs, so the silhouette reads as a wolf and not a fish.
+    // Four thick, splayed legs: at 400 px a 3 px leg is one pixel and
+    // invisible, so the legs are drawn long and wide enough to survive.
     ctx.strokeStyle = PALETTE.wolfDark;
-    ctx.lineWidth = 3;
-    for (const lx of [-10, -2, 8, 14]) {
+    ctx.lineWidth = 4;
+    for (const lx of [-14, -4, 8, 18]) {
       ctx.beginPath();
       ctx.moveTo(lx, 8);
-      ctx.lineTo(lx, 19);
+      ctx.lineTo(lx, 21);
       ctx.stroke();
     }
-    // Slimmer body with a pale belly: the round grey blob of v2 read as a
-    // mouse in thumbnails. Darker flanks, lighter belly, longer snout.
+    // Longer, darker body with a pale belly: the round grey blob of v2 read as
+    // a mouse in thumbnails, and v3's 23 px body was still a grey lump at
+    // 400 px. A 26 px dark flank against the pale belly reads as a wolf's
+    // low, long silhouette even small.
     ctx.strokeStyle = 'rgba(255,255,255,0.28)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 23, 11, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 26, 11, 0, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = w.brave ? '#6f757f' : '#878d99';
+    ctx.fillStyle = w.brave ? '#43484f' : '#5a606b';
     ctx.beginPath();
-    ctx.ellipse(0, 0, 23, 11, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 26, 11, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#c3c8d0';
     ctx.beginPath();
-    ctx.ellipse(2, 4, 17, 5.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(2, 4, 19, 5.5, 0, 0, Math.PI * 2);
     ctx.fill();
     // Head with a longer snout and taller upright ears.
-    circle(22, 0, 10.5, w.brave ? '#6f757f' : '#878d99');
-    ctx.fillStyle = w.brave ? '#5a606c' : PALETTE.wolfDark;
+    circle(25, 0, 10.5, w.brave ? '#43484f' : '#5a606b');
+    ctx.fillStyle = w.brave ? '#383d45' : PALETTE.wolfDark;
     ctx.beginPath();
-    ctx.moveTo(28, -4.5);
-    ctx.lineTo(46, 0);
-    ctx.lineTo(28, 4.5);
+    ctx.moveTo(31, -4.5);
+    ctx.lineTo(49, 0);
+    ctx.lineTo(31, 4.5);
     ctx.closePath();
     ctx.fill();
-    circle(44, 0, 2.5, '#1c1c1c');
+    circle(47, 0, 2.5, '#1c1c1c');
     ctx.fillStyle = PALETTE.wolfDark;
     ctx.beginPath();
-    ctx.moveTo(16, -8);
-    ctx.lineTo(20, -22);
-    ctx.lineTo(26, -7);
+    ctx.moveTo(18, -8);
+    ctx.lineTo(23, -25);
+    ctx.lineTo(30, -7);
     ctx.closePath();
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(16, 8);
-    ctx.lineTo(20, 22);
-    ctx.lineTo(26, 7);
+    ctx.moveTo(18, 8);
+    ctx.lineTo(23, 25);
+    ctx.lineTo(30, 7);
     ctx.closePath();
     ctx.fill();
     // Red eyes with a bright rim, so a wolf reads at night and in thumbnails.
     ctx.fillStyle = 'rgba(255, 83, 71, 0.35)';
     ctx.beginPath();
-    ctx.arc(27, -3.5, 5, 0, Math.PI * 2);
-    ctx.arc(27, 3.5, 5, 0, Math.PI * 2);
+    ctx.arc(30, -3.5, 5, 0, Math.PI * 2);
+    ctx.arc(30, 3.5, 5, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#ff5347';
     ctx.beginPath();
-    ctx.arc(27, -3.5, 3, 0, Math.PI * 2);
-    ctx.arc(27, 3.5, 3, 0, Math.PI * 2);
+    ctx.arc(30, -3.5, 3, 0, Math.PI * 2);
+    ctx.arc(30, 3.5, 3, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
     // Health pips above a hurt wolf.
@@ -336,16 +340,22 @@ export function createRenderer(canvas) {
     ctx.lineTo(40, 9);
     ctx.closePath();
     ctx.fill();
-    // Body: hooded survivor — drawn first, so the face sits on top of it.
-    // (Drawing the eyes before the hood buried them: the v2 face was a donut.)
-    circle(0, 0, 16, PALETTE.player);
-    circle(0, -2, 11, PALETTE.playerDark);
+    // Body: hooded survivor — a cloak mass trailing behind the facing
+    // direction, then the body, then the hood, so the face sits on top of it.
+    // (A bare circle read as a smiley / coin at 400 px; the cloak's wider,
+    // darker shape is what makes the figure a person in a thumbnail.)
+    ctx.fillStyle = PALETTE.playerCloak;
+    ctx.beginPath();
+    ctx.ellipse(-4, 0, 21, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    circle(0, 0, 14, PALETTE.player);
+    circle(2, -2, 10, PALETTE.playerDark);
     // Eyes on the aiming side of the hood, so the survivor faces the mouse:
     // pale rims with dark pupils, readable against the dark hood.
-    circle(6, -4.5, 3.5, '#f2ede0');
-    circle(6, 4.5, 3.5, '#f2ede0');
-    circle(7, -4.5, 1.8, '#1c1c1c');
-    circle(7, 4.5, 1.8, '#1c1c1c');
+    circle(7, -6.5, 3.5, '#f2ede0');
+    circle(7, 2.5, 3.5, '#f2ede0');
+    circle(8, -6.5, 1.8, '#1c1c1c');
+    circle(8, 2.5, 1.8, '#1c1c1c');
     ctx.rotate(-p.angle);
     ctx.restore();
   }

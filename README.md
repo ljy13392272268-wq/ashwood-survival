@@ -13,10 +13,10 @@ You are the last survivor on Ashwood island. Survive **3 nights**.
 - **1 / 2 / 3** — build a **campfire** (5 wood + 3 stone), a **shelter**
   (8 wood + 4 fibre), or **spikes** (4 wood + 2 stone) 52px ahead of you,
   where you aim. Campfire light keeps wolves away and heals 2.5/s; a
-  shelter heals fastest at 3.0/s but does not scare wolves; spikes hurt
-  wolves that step on them (about one wolf per use) and break after 3 uses.
+  shelter heals fastest at 4.0/s but does not scare wolves; spikes hurt
+  wolves that step on them (each use kills one wolf) and break after 3 uses.
   Rest heals at the faster rate only — a fire and a shelter together still
-  heal 3.0/s, never 5.5/s.
+  heal 4.0/s, never 6.5/s.
 - **Q** — eat a berry (+26 hunger). **R** — eat meat (raw meat costs health).
   **F** — cook meat at a campfire (+38 hunger, no risk).
 - **P** — pause. **M** — mute.
@@ -29,8 +29,8 @@ You are the last survivor on Ashwood island. Survive **3 nights**.
 | Mouse | Aim (the axe, the build spot) |
 | Click / E | Swing the axe: chop, mine, pick, fight |
 | 1 | Build campfire — 5 wood + 3 stone, heals 2.5/s, wolves keep away |
-| 2 | Build shelter — 8 wood + 4 fibre, heals 3.0/s, does not scare wolves |
-| 3 | Build spikes — 4 wood + 2 stone, hurts wolves, 3 uses |
+| 2 | Build shelter — 8 wood + 4 fibre, heals 4.0/s, does not scare wolves |
+| 3 | Build spikes — 4 wood + 2 stone, kills 1 wolf per use, 3 uses |
 | Q | Eat a berry (+26 hunger) |
 | R | Eat meat (cooked +38, raw +12 and −6 health) |
 | F | Cook meat by a campfire |

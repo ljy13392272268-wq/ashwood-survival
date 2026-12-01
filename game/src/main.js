@@ -139,7 +139,11 @@ function runGame() {
   // eat, cook, mute) are queued and handed to the next step that actually
   // runs. A frame with no step (a fast display, a 120 Hz screen) must not eat
   // them: the queue survives until a step consumes it, so a press between two
-  // frames is never lost and never counted twice.
+  // frames is never lost and never counted twice. But a press made on the very
+  // frame a screen changes (P + 1 to pause, Space + 1 on the win screen) is
+  // dropped: it was pressed on the old screen, so it never fires on the new
+  // one. (v3 queued it anyway whenever the new screen was playable, so a
+  // build pressed on the pause frame fired on resume.)
   function handleActions(actions) {
     if (actions & ACTION_CONFIRM && screen === SCREEN_TITLE) startGame(true);
     else if (actions & ACTION_CONFIRM && screen === SCREEN_OVER) startGame(false);
@@ -179,9 +183,12 @@ function runGame() {
     requestAnimationFrame(frame);
     accumulator += Math.min((now - last) / 1000, MAX_FRAME);
     last = now;
+    const screenBefore = screen;
     const fresh = input.takeActions();
     handleActions(fresh);
-    queuedActions |= fresh & GAMEPLAY_ACTIONS;
+    if (screenBefore === screen && (screen === SCREEN_TITLE || screen === SCREEN_PLAY)) {
+      queuedActions |= fresh & GAMEPLAY_ACTIONS;
+    }
     // The world only advances on the title backdrop and in play. On the won
     // screen it is frozen: nobody gets bitten while reading the victory panel.
     // A press queued on a paused / won / over screen is dropped, never fired

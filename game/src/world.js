@@ -5,7 +5,7 @@
 // the world knowing about screens or sound. Nothing here allocates after
 // createWorld returns, except the small floating-text list.
 
-import { BUILD, DAY_LENGTH, FIELD, NODE, NIGHTS_TO_WIN, PLAYER, STEP, VITALS, WOLF } from './config.js';
+import { BUILD, DAY_LENGTH, FIELD, NODE, NIGHTS_TO_WIN, PLAYER, SPIKES, STEP, VITALS, WOLF } from './config.js';
 import { createRandom } from './random.js';
 
 export const KIND_TREE = 0;
@@ -198,17 +198,18 @@ export function createWorld(random) {
     if (bx < 50 || bx > FIELD.width - 50 || by < 70 || by > FIELD.height - 40) return 0;
     if (dist(bx, by, POND.x, POND.y) < POND.r + 30) return 0;
     // No building on top of a tree, rock, bush, grass tuft or another building.
-    // The limits are the drawn sizes, not guesses: a structure's stone ring is
-    // 26 wide and a node canopy about 18, so 26 + 18 + 2 = 46 from a node and
-    // 26 + 26 + 2 = 54 from another structure, or the edges visibly overlap.
+    // The limits are the drawn sizes, not guesses: each kind uses its own
+    // radius — campfire 26, shelter 34, spikes 40 — so a spot is too close to
+    // a node at radius + 18 (canopy) + 2, and too close to another building at
+    // the two radii + 2, or the edges visibly overlap.
     for (const n of nodes) {
-      if (n.active && dist(bx, by, n.x, n.y) < 46) {
+      if (n.active && dist(bx, by, n.x, n.y) < BUILD[kind].radius + 20) {
         addFloat(player.x, player.y - 30, 'Too close to build here', '#ff8a7a');
         return 0;
       }
     }
     for (const s of structures) {
-      if (dist(bx, by, s.x, s.y) < 54) {
+      if (dist(bx, by, s.x, s.y) < BUILD[kind].radius + BUILD[s.kind].radius + 2) {
         addFloat(player.x, player.y - 30, 'Too close to build here', '#ff8a7a');
         return 0;
       }
@@ -216,7 +217,7 @@ export function createWorld(random) {
     inv.wood -= cost.wood;
     inv.stone -= cost.stone;
     inv.fiber -= cost.fiber;
-    structures.push({ kind, x: bx, y: by, ...(kind === 'spikes' ? { uses: 3, dmg: 0 } : {}) });
+    structures.push({ kind, x: bx, y: by, ...(kind === 'spikes' ? { uses: SPIKES.uses } : {}) });
     state.built += 1;
     state.score += 20;
     addFloat(bx, by - 26, `${cost.name} built!`, '#8fd07a');
@@ -302,11 +303,11 @@ export function createWorld(random) {
       }
     }
     // Buildings are solid too: the survivor cannot stand inside a campfire or
-    // a shelter (stone ring 26 + player 16 = 42). Spikes are low and walkable.
+    // a shelter (radius + player 16: fire 42, shelter 50). Spikes are low and walkable.
     for (const s of structures) {
       if (s.kind === 'spikes') continue;
       const d = dist(player.x, player.y, s.x, s.y);
-      const min = PLAYER.radius + 26;
+      const min = PLAYER.radius + BUILD[s.kind].radius;
       if (d < min && d > 0.01) {
         player.x = s.x + ((player.x - s.x) / d) * min;
         player.y = s.y + ((player.y - s.y) / d) * min;
@@ -393,32 +394,30 @@ export function createWorld(random) {
         ty = fire.y + Math.sin(a) * (WOLF.fireFear + 30);
       }
       // Spikes: 80 damage a second inside 40 px, and a wolf caught in them
-      // slows to 55%, so one crossing costs about 55 damage — near a kill for
-      // a 36 HP wolf. Each 40 damage spent burns one of the 3 uses (120 total,
-      // about three wolves), then the spikes break.
+      // slows to 40%, so even one that starts in the middle and walks straight
+      // out takes ~41 damage — a kill for a 36 HP wolf. One wolf killed burns
+      // one of the 3 uses (3 uses = 3 wolves, as the menu says), then the
+      // spikes break. A set with no uses left stops hurting in the same step,
+      // so a fourth wolf piling in on the same instant survives on a sliver.
       let slowed = false;
       for (const s of structures) {
-        if (s.kind === 'spikes' && dist(w.x, w.y, s.x, s.y) < 40) {
+        if (s.kind === 'spikes' && s.uses > 0 && dist(w.x, w.y, s.x, s.y) < SPIKES.radius) {
           slowed = true;
-          w.hp -= 80 * dt;
-          s.dmg = (s.dmg || 0) + 80 * dt;
-          if (s.dmg >= 40) {
-            s.dmg = 0;
-            s.uses -= 1;
-            if (s.uses <= 0) s.spent = true;
-          }
+          w.hp -= SPIKES.dps * dt;
           if (w.hp <= 0) {
             w.active = false;
             state.slain += 1;
             state.score += 25;
             inv.meat += WOLF.meatDrop;
             events |= EVENT_WOLF_DIED;
+            s.uses -= 1;
+            if (s.uses <= 0) s.spent = true;
           }
         }
       }
       if (!w.active) continue;
       let speed = night ? WOLF.nightSpeed : WOLF.speed;
-      if (slowed) speed *= 0.55;
+      if (slowed) speed *= SPIKES.slow;
       const dx = tx - w.x;
       const dy = ty - w.y;
       const len = Math.hypot(dx, dy) || 1;

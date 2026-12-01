@@ -34,15 +34,27 @@ export const VITALS = {
   meatHealth: -6, // raw meat is risky food
   cookedHunger: 38,
   fireHeal: 2.5, // health per second resting by a lit campfire
-  shelterHeal: 3.0, // health per second resting by a shelter: the fastest rest, but it does not scare wolves
+  shelterHeal: 4.0, // health per second resting by a shelter: clearly the fastest rest, worth 8 wood + 4 fiber — but it does not scare wolves
   wolfBite: 9,
 };
 
-/** Costs are [wood, stone, fiber]; desc is the one-line effect shown in the build menu. */
+/** Spikes: damage per second inside the radius, the slow they inflict, and
+ *  how many wolves one set kills (one kill burns one use, as the menu says). */
+export const SPIKES = {
+  dps: 80,
+  radius: 40,
+  slow: 0.4, // a wolf caught in spikes slows to 40%: even one that starts in the middle and walks straight out takes ~41 damage — a kill for a 36 HP wolf
+  uses: 3,
+};
+
+/** Costs are [wood, stone, fiber]; desc is the one-line effect shown in the build menu.
+ *  radius is the drawn half-width, and the build rules use it: a spot is too
+ *  close to a node when it is within radius + 18 (canopy) + 2, and too close
+ *  to another building when it is within the two radii + 2. */
 export const BUILD = {
-  campfire: { wood: 5, stone: 3, fiber: 0, name: 'Campfire', key: '1', desc: 'Heals 2.5/s · wolves keep away' },
-  shelter: { wood: 8, stone: 0, fiber: 4, name: 'Shelter', key: '2', desc: 'Heals 3.0/s · fastest · no wolf fear' },
-  spikes: { wood: 4, stone: 2, fiber: 0, name: 'Spikes', key: '3', desc: 'Hurts wolves · 3 uses' },
+  campfire: { wood: 5, stone: 3, fiber: 0, name: 'Campfire', key: '1', radius: 26, desc: 'Heals 2.5/s · wolves keep away' },
+  shelter: { wood: 8, stone: 0, fiber: 4, name: 'Shelter', key: '2', radius: 34, desc: 'Heals 4.0/s · fastest · no wolf fear' },
+  spikes: { wood: 4, stone: 2, fiber: 0, name: 'Spikes', key: '3', radius: 40, desc: 'Kills 1 wolf per use · 3 uses' },
 };
 
 export const NODE = {
@@ -88,8 +100,9 @@ export const PALETTE = {
   fireOut: '#e5532f',
   player: '#e8b34a',
   playerDark: '#7a5a2a',
-  wolf: '#9aa0ab',
-  wolfDark: '#6a707c',
+  playerCloak: '#6b4f24',
+  wolf: '#7f858f',
+  wolfDark: '#565c66',
   wolfEye: '#ffd34d',
   hudBg: 'rgba(12, 18, 28, 0.78)',
   hudBorder: 'rgba(255, 255, 255, 0.16)',
