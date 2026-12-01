@@ -16,7 +16,8 @@ You are the last survivor on Ashwood island. Survive **3 nights**.
   shelter heals fastest at 4.0/s but does not scare wolves; spikes hurt
   wolves that step on them (each use kills one wolf) and break after 3 uses.
   Rest heals at the faster rate only — a fire and a shelter together still
-  heal 4.0/s, never 6.5/s.
+  heal 4.0/s, never 6.5/s. A shelter is a solid building: you rest beside
+  it to heal, you cannot walk into it.
 - **Q** — eat a berry (+26 hunger). **R** — eat meat (raw meat costs health).
   **F** — cook meat at a campfire (+38 hunger, no risk).
 - **P** — pause. **M** — mute.

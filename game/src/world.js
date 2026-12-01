@@ -398,13 +398,17 @@ export function createWorld(random) {
       // out takes ~41 damage — a kill for a 36 HP wolf. One wolf killed burns
       // one of the 3 uses (3 uses = 3 wolves, as the menu says), then the
       // spikes break. A set with no uses left stops hurting in the same step,
-      // so a fourth wolf piling in on the same instant survives on a sliver.
+      // so a fourth wolf piling in on the same instant survives with real
+      // health — it is the spent spikes that save it, not a sliver of HP.
+      // The death check uses a 1e-6 epsilon: 80 * dt is not exact in binary,
+      // so a lethal dose can leave hp at +8e-15 instead of 0, and a wolf
+      // left on that sliver would keep biting at full strength (R4).
       let slowed = false;
       for (const s of structures) {
         if (s.kind === 'spikes' && s.uses > 0 && dist(w.x, w.y, s.x, s.y) < SPIKES.radius) {
           slowed = true;
           w.hp -= SPIKES.dps * dt;
-          if (w.hp <= 0) {
+          if (w.hp <= 1e-6) {
             w.active = false;
             state.slain += 1;
             state.score += 25;
