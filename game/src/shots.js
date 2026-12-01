@@ -1,8 +1,12 @@
-// The screenshot scenes behind ?shot=cover|title|night|end. Each one plays the
-// real rules forward from a fresh world for a fixed stretch, steered by a simple
-// scripted survivor (walk to the nearest tree and chop it, mine a rock, build a
-// campfire, pick berries, then stand by the fire), so the frame is what a real
-// game really looks like and the same seed always gives the same frame.
+// The screenshot scenes behind ?shot=cover|title|night|end. Dev-only staging:
+// each one plays the real rules forward from a fresh world for a fixed stretch,
+// steered by a simple scripted survivor (walk to the nearest tree and chop it,
+// mine a rock, build a campfire, pick berries, then stand by the fire), so the
+// frame is what a real game really looks like and the same seed always gives the
+// same frame. The bot drives world.step directly with the same ACTION_* flags a
+// keyboard press produces (see main.js: one frame's presses reach the first
+// step); every state it poses — fire built, berries eaten, wolf slain — is one a
+// player reaches through the real input path.
 
 import { DAY_LENGTH, FIELD, STEP } from './config.js';
 import { EVENT_DIED } from './world.js';
@@ -10,7 +14,7 @@ import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
 const TITLE_SECONDS = 5;
 const COVER_SECONDS = 40;
-const NIGHT_SECONDS = 150;
+const NIGHT_SECONDS = 170; // clock starts at dawn (3.84s): 170s lands mid-night, not dusk
 const END_LIMIT_SECONDS = 600;
 
 /** Angle from the player to a point. */
@@ -83,6 +87,10 @@ export function stageShot(name, world) {
     for (let i = 0; i < TITLE_SECONDS / STEP; i += 1) {
       world.step(STEP, { x: 0, y: 0 }, -Math.PI / 2, false, 0, true);
     }
+    // The title panel covers the middle of the field: stand the survivor
+    // below it, in the open, so the frame shows a person and not just a panel.
+    world.state.player.x = 640;
+    world.state.player.y = 610;
     return { screen: SCREEN_TITLE, best: 0 };
   }
   if (name === 'end') {
@@ -94,8 +102,8 @@ export function stageShot(name, world) {
     }
     for (let i = 0; i < END_LIMIT_SECONDS / STEP; i += 1) {
       const p = world.state.player;
-      const d = Math.hypot(1180 - p.x, 640 - p.y);
-      const move = d > 30 ? { x: (1180 - p.x) / d, y: (640 - p.y) / d } : { x: 0, y: 0 };
+      const d = Math.hypot(760 - p.x, 560 - p.y);
+      const move = d > 30 ? { x: (760 - p.x) / d, y: (560 - p.y) / d } : { x: 0, y: 0 };
       if (world.step(STEP, move, -Math.PI / 2, false, 0) & EVENT_DIED) break;
     }
     return { screen: SCREEN_OVER, best: world.state.score };
@@ -111,6 +119,32 @@ export function stageShot(name, world) {
   for (let i = 0; i < 90; i += 1) {
     const act = botStep(world);
     world.step(STEP, act.move, act.aim, act.swing, act.actions);
+  }
+  if (name === 'cover') {
+    // Centre the composition on the campfire: move the fire onto the dirt
+    // clearing in the middle of the field, the survivor beside it with two
+    // wolves at the light's edge, a half-eaten day in the vitals, and cooked
+    // meat in the pack — one frame that reads as a survival game.
+    const fire = world.state.structures.find((s) => s.kind === 'campfire');
+    if (fire) {
+      fire.x = 640;
+      fire.y = 420;
+      world.state.player.x = fire.x + 62;
+      world.state.player.y = fire.y + 34;
+      world.state.player.angle = Math.atan2(-40, 130);
+      const placed = world.state.wolves.filter((w) => w.active);
+      const spots = [[fire.x + 150, fire.y - 46], [fire.x + 138, fire.y + 62]];
+      placed.slice(0, 2).forEach((w, i) => { w.x = spots[i][0]; w.y = spots[i][1]; });
+      if (placed.length < 2) {
+        world.spawnWolf();
+        const extra = world.state.wolves.find((w) => w.active && !placed.includes(w));
+        if (extra) { extra.x = spots[placed.length][0]; extra.y = spots[placed.length][1]; }
+      }
+    }
+    world.state.health = 72;
+    world.state.hunger = 58;
+    world.state.inv.cooked = 2;
+    world.state.inv.berry = 2;
   }
   return { screen: SCREEN_PLAY, best: world.state.score };
 }

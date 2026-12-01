@@ -39,16 +39,16 @@ export function createWorld(random) {
   const nodes = [];
   const structures = [];
   const wolves = [];
-  for (let i = 0; i < 4; i += 1) wolves.push({ active: false, x: 0, y: 0, hp: 0, bite: 0 });
+  for (let i = 0; i < 4; i += 1) wolves.push({ active: false, x: 0, y: 0, hp: 0, bite: 0, brave: false });
   const floats = [];
   const inv = { wood: 0, stone: 0, berry: 0, fiber: 0, meat: 0, cooked: 0 };
   const state = {
     player, nodes, structures, wolves, floats, inv,
     health: VITALS.healthMax, hunger: VITALS.hungerMax,
-    clock: DAY_LENGTH * 0.16, day: 1, nights: 0,
+    clock: DAY_LENGTH * 0.04, day: 1, nights: 0,
     score: 0, gathered: 0, slain: 0, built: 0, cooked: 0,
     won: false, over: false, muted: false,
-    wolfTimer: 6, dayWolfSpawned: false,
+    wolfTimer: 6, dayWolfSpawned: false, braveSpawned: false,
   };
 
   function scatter(count, kind, hits, minX, maxX, minY, maxY) {
@@ -73,12 +73,12 @@ export function createWorld(random) {
     player.swingCd = 0;
     nodes.length = 0;
     structures.length = 0;
-    for (const w of wolves) w.active = false;
+    for (const w of wolves) { w.active = false; w.brave = false; }
     floats.length = 0;
     inv.wood = 0; inv.stone = 0; inv.berry = 0; inv.fiber = 0; inv.meat = 0; inv.cooked = 0;
     state.health = VITALS.healthMax;
     state.hunger = VITALS.hungerMax;
-    state.clock = DAY_LENGTH * 0.16;
+    state.clock = DAY_LENGTH * 0.04;
     state.day = 1;
     state.nights = 0;
     state.score = 0;
@@ -90,6 +90,7 @@ export function createWorld(random) {
     state.over = false;
     state.wolfTimer = 6;
     state.dayWolfSpawned = false;
+    state.braveSpawned = false;
     scatter(9, KIND_TREE, NODE.treeHits, 60, 1220, 90, 650);
     scatter(6, KIND_ROCK, NODE.rockHits, 60, 1220, 90, 650);
     scatter(6, KIND_BUSH, NODE.bushHits, 60, 1220, 90, 650);
@@ -185,17 +186,31 @@ export function createWorld(random) {
     const by = player.y + Math.sin(player.angle) * 52;
     if (bx < 50 || bx > FIELD.width - 50 || by < 70 || by > FIELD.height - 40) return 0;
     if (dist(bx, by, POND.x, POND.y) < POND.r + 30) return 0;
+    // No building on top of a tree, rock, bush, grass tuft or another building:
+    // node radius ~18 + structure half-size ~22, with a little slack.
+    for (const n of nodes) {
+      if (n.active && dist(bx, by, n.x, n.y) < 40) {
+        addFloat(player.x, player.y - 30, 'Too close to build here', '#ff8a7a');
+        return 0;
+      }
+    }
+    for (const s of structures) {
+      if (dist(bx, by, s.x, s.y) < 50) {
+        addFloat(player.x, player.y - 30, 'Too close to build here', '#ff8a7a');
+        return 0;
+      }
+    }
     inv.wood -= cost.wood;
     inv.stone -= cost.stone;
     inv.fiber -= cost.fiber;
-    structures.push({ kind, x: bx, y: by });
+    structures.push({ kind, x: bx, y: by, ...(kind === 'spikes' ? { uses: 3, dmg: 0 } : {}) });
     state.built += 1;
     state.score += 20;
     addFloat(bx, by - 26, `${cost.name} built!`, '#8fd07a');
     return EVENT_BUILD;
   }
 
-  function spawnWolf() {
+  function spawnWolf(brave) {
     for (const w of wolves) {
       if (w.active) continue;
       const edge = random() < 0.5 ? 0 : 1;
@@ -203,6 +218,7 @@ export function createWorld(random) {
       w.y = 90 + random() * (FIELD.height - 180);
       w.hp = WOLF.health;
       w.bite = 0;
+      w.brave = !!brave;
       w.active = true;
       return true;
     }
@@ -215,6 +231,7 @@ export function createWorld(random) {
     for (const n of nodes) { n.active = true; n.hits = n.maxHits; }
     for (const w of wolves) w.active = false;
     state.dayWolfSpawned = false;
+    state.braveSpawned = false;
     state.wolfTimer = 8;
     addFloat(player.x, player.y - 34, `Day ${state.day} — you survived the night!`, '#8fd07a');
     if (state.nights >= NIGHTS_TO_WIN && !state.won) {
@@ -246,7 +263,7 @@ export function createWorld(random) {
       state.clock -= DAY_LENGTH;
       events |= dawn();
     }
-    if (phase === 'day' && !state.dayWolfSpawned && state.clock > DAY_LENGTH * 0.4) {
+    if (phase === 'day' && state.day >= 2 && !state.dayWolfSpawned && state.clock > DAY_LENGTH * 0.4) {
       state.dayWolfSpawned = true;
       spawnWolf();
     }
@@ -326,7 +343,12 @@ export function createWorld(random) {
       state.wolfTimer -= dt;
       const active = wolves.filter((w) => w.active).length;
       if (state.wolfTimer <= 0 && active < WOLF.maxNight) {
-        spawnWolf();
+        // From the second night on, the first wolf of the night is brave: it
+        // charges straight through campfire light, so a fire is no longer a
+        // place to stand still and win.
+        const brave = state.nights >= 1 && !state.braveSpawned;
+        if (brave) state.braveSpawned = true;
+        spawnWolf(brave);
         state.wolfTimer = WOLF.spawnIntervalNight;
       }
     }
@@ -337,7 +359,7 @@ export function createWorld(random) {
       const fire = nearStructure('campfire', WOLF.fireFear + 40);
       let tx = player.x;
       let ty = player.y;
-      if (fire && d < WOLF.fireFear + 60) {
+      if (fire && !w.brave && d < WOLF.fireFear + 60) {
         // Wolves circle a lit campfire instead of charging through it.
         const a = Math.atan2(w.y - fire.y, w.x - fire.x);
         tx = fire.x + Math.cos(a) * (WOLF.fireFear + 30);
@@ -359,6 +381,12 @@ export function createWorld(random) {
       for (const s of structures) {
         if (s.kind === 'spikes' && dist(w.x, w.y, s.x, s.y) < 34) {
           w.hp -= 30 * dt;
+          s.dmg = (s.dmg || 0) + 30 * dt;
+          if (s.dmg >= 30) {
+            s.dmg = 0;
+            s.uses -= 1;
+            if (s.uses <= 0) s.spent = true;
+          }
           if (w.hp <= 0) {
             w.active = false;
             state.slain += 1;
@@ -367,6 +395,13 @@ export function createWorld(random) {
             events |= EVENT_WOLF_DIED;
           }
         }
+      }
+    }
+    // Spikes that spent their 3 uses break apart.
+    for (let i = structures.length - 1; i >= 0; i -= 1) {
+      if (structures[i].spent) {
+        addFloat(structures[i].x, structures[i].y - 26, 'Spikes broke', '#ff8a7a');
+        structures.splice(i, 1);
       }
     }
 

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ASHWOOD — Survive the Night</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='9' r='6' fill='%23ff8a3c'/%3E%3Ccircle cx='8' cy='9' r='3' fill='%23ffcf5c'/%3E%3C/svg%3E">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1420; }
   #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
@@ -12,6 +13,16 @@
 </style>
 </head>
 <body>
+<!--
+  ASHWOOD — Survive the Night. Goal: live through 3 nights on a seeded island.
+  Controls: WASD / arrows move, mouse aims, Click / E swings the axe (chop,
+  mine, pick, fight), 1/2/3 build campfire / shelter / spikes where you aim,
+  Q eats a berry, R eats meat, F cooks meat by a fire, P pauses, M mutes.
+  Day/night: a 96-second clock (dawn / day / dusk / night) with a sun/moon
+  dial; wolves hunt at dusk and night, up to 3 at once.
+  Building: campfire heals and repels wolves, shelter heals fastest, spikes
+  hurt wolves and break after 3 uses. Hunger drains all day; eat or starve.
+-->
 <canvas id="game" aria-label="Ashwood: a survival game. Move with WASD, click to chop and fight, gather wood and berries, build a campfire, survive three nights."></canvas>
 <p id="status" role="status" aria-live="polite"></p>
 <script type="module" src="./src/main.js"></script>

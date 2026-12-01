@@ -10,7 +10,7 @@
 import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld, EVENT_BUILD, EVENT_COOK, EVENT_DIED, EVENT_HIT, EVENT_PICKUP, EVENT_WOLF_DIED, EVENT_WON } from './world.js';
-import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
+import { ACTION_CONFIRM, ACTION_EAT_MEAT, ACTION_PAUSE, createInput } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WON } from './render.js';
 import { stageShot } from './shots.js';
 
@@ -122,9 +122,17 @@ function runGame() {
     announce(`You did not survive. Score ${world.state.score}. Best ${best}.`);
   }
 
-  function handleActions() {
-    const actions = input.takeActions();
-    if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER || screen === SCREEN_WON)) startGame();
+  // One-shot presses are taken exactly once per frame, here, and handed to the
+  // first step below. handleActions only spends the UI bits (start / pause /
+  // resume / new run); the gameplay bits (build, eat, cook, mute) travel on to
+  // world.step untouched. Taking them twice used to eat them: the first call
+  // cleared the queue and the step got 0, so 1/2/3/Q/R/F/M did nothing.
+  function handleActions(actions) {
+    if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) startGame();
+    else if (actions & ACTION_CONFIRM && screen === SCREEN_WON) {
+      screen = SCREEN_PLAY;
+      announce('Playing on. The dawn is yours — keep going for score.');
+    } else if (actions & ACTION_EAT_MEAT && screen === SCREEN_WON) startGame();
     else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) {
       screen = SCREEN_PAUSED;
       announce('Paused.');
@@ -134,13 +142,13 @@ function runGame() {
     }
   }
 
-  function step() {
+  function step(pendingActions) {
     if (screen === SCREEN_TITLE) {
       world.step(STEP, { x: 0, y: 0 }, -Math.PI / 2, false, 0, true);
       return;
     }
     const aim = Math.atan2(input.mouse.y - world.state.player.y, input.mouse.x - world.state.player.x);
-    const events = world.step(STEP, input.direction(), aim, input.takeSwing(), input.takeActions());
+    const events = world.step(STEP, input.direction(), aim, input.takeSwing(), pendingActions);
     soundFor(events);
     if (events & EVENT_DIED) endGame();
     else if (events & EVENT_WON && screen === SCREEN_PLAY) {
@@ -157,10 +165,15 @@ function runGame() {
     requestAnimationFrame(frame);
     accumulator += Math.min((now - last) / 1000, MAX_FRAME);
     last = now;
-    handleActions();
-    if (screen === SCREEN_TITLE || screen === SCREEN_PLAY || screen === SCREEN_WON) {
-      while (accumulator >= STEP && (screen === SCREEN_TITLE || screen === SCREEN_PLAY || screen === SCREEN_WON)) {
-        step();
+    const pending = input.takeActions();
+    handleActions(pending);
+    // The world only advances on the title backdrop and in play. On the won
+    // screen it is frozen: nobody gets bitten while reading the victory panel.
+    if (screen === SCREEN_TITLE || screen === SCREEN_PLAY) {
+      let first = true;
+      while (accumulator >= STEP && (screen === SCREEN_TITLE || screen === SCREEN_PLAY)) {
+        step(first ? pending : 0);
+        first = false;
         accumulator -= STEP;
       }
     } else {
@@ -178,14 +191,21 @@ function runGame() {
   });
 
   // Snapshot for the screenshot / playtest scripts (not part of the game UI).
+  // `world` is exposed too, so a test can stage a state (e.g. the third night)
+  // without playing three real nights to get there.
   window.__ashwood = {
+    world,
     snapshot() {
       const s = world.state;
       return {
         screen, day: s.day, phase: s.clock, health: Math.round(s.health), hunger: Math.round(s.hunger),
         score: s.score, inv: { ...s.inv }, wolves: s.wolves.filter((w) => w.active).length,
         structures: s.structures.map((x) => x.kind), nodes: s.nodes.filter((n) => n.active).length,
-        slain: s.slain, gathered: s.gathered, over: s.over, won: s.won,
+        slain: s.slain, gathered: s.gathered, over: s.over, won: s.won, muted: s.muted,
+        player: { x: Math.round(s.player.x), y: Math.round(s.player.y) },
+        nodeList: s.nodes.filter((n) => n.active).map((n) => ({ kind: n.kind, x: Math.round(n.x), y: Math.round(n.y), hits: n.hits })),
+        wolfList: s.wolves.filter((w) => w.active).map((w) => ({ x: Math.round(w.x), y: Math.round(w.y), hp: w.hp, brave: !!w.brave })),
+        structureList: s.structures.map((x) => ({ kind: x.kind, x: Math.round(x.x), y: Math.round(x.y), uses: x.uses ?? null })),
       };
     },
   };

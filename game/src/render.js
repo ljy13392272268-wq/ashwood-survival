@@ -147,33 +147,41 @@ export function createRenderer(canvas) {
     }
   }
 
+  // The flame alone (no glow, no stone ring): drawn once in the daytime pass,
+  // and again after the night overlay so firelight is never dimmed by darkness.
+  function drawFlame(s, clock) {
+    const flick = 1 + Math.sin(clock * 9 + s.x) * 0.14;
+    ctx.fillStyle = PALETTE.fireOut;
+    ctx.beginPath();
+    ctx.moveTo(s.x - 12, s.y + 10);
+    ctx.quadraticCurveTo(s.x - 14, s.y - 12, s.x, s.y - 22 * flick);
+    ctx.quadraticCurveTo(s.x + 14, s.y - 12, s.x + 12, s.y + 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = PALETTE.fireCore;
+    ctx.beginPath();
+    ctx.moveTo(s.x - 6, s.y + 10);
+    ctx.quadraticCurveTo(s.x - 7, s.y - 4, s.x, s.y - 12 * flick);
+    ctx.quadraticCurveTo(s.x + 7, s.y - 4, s.x + 6, s.y + 10);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   function drawStructure(s, clock) {
     if (s.kind === 'campfire') {
       circle(s.x, s.y, 26, '#5a4632');
       ctx.fillStyle = '#3a2f24';
       ctx.fillRect(s.x - 20, s.y + 12, 40, 6);
       const flick = 1 + Math.sin(clock * 9 + s.x) * 0.14;
-      const glow = ctx.createRadialGradient(s.x, s.y, 4, s.x, s.y, 64 * flick);
+      // The glow matches the 130 healing radius, so the safe ring is readable.
+      const glow = ctx.createRadialGradient(s.x, s.y, 4, s.x, s.y, 130 * flick);
       glow.addColorStop(0, 'rgba(255, 190, 80, 0.5)');
       glow.addColorStop(1, 'rgba(255, 120, 40, 0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(s.x, s.y, 64 * flick, 0, Math.PI * 2);
+      ctx.arc(s.x, s.y, 130 * flick, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = PALETTE.fireOut;
-      ctx.beginPath();
-      ctx.moveTo(s.x - 12, s.y + 10);
-      ctx.quadraticCurveTo(s.x - 14, s.y - 12, s.x, s.y - 22 * flick);
-      ctx.quadraticCurveTo(s.x + 14, s.y - 12, s.x + 12, s.y + 10);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = PALETTE.fireCore;
-      ctx.beginPath();
-      ctx.moveTo(s.x - 6, s.y + 10);
-      ctx.quadraticCurveTo(s.x - 7, s.y - 4, s.x, s.y - 12 * flick);
-      ctx.quadraticCurveTo(s.x + 7, s.y - 4, s.x + 6, s.y + 10);
-      ctx.closePath();
-      ctx.fill();
+      drawFlame(s, clock);
     } else if (s.kind === 'shelter') {
       ctx.fillStyle = '#7a5a34';
       ctx.fillRect(s.x - 34, s.y - 6, 68, 26);
@@ -207,9 +215,17 @@ export function createRenderer(canvas) {
 
   function drawWolf(w, player) {
     const dir = Math.atan2(player.y - w.y, player.x - w.x);
+    // A brave wolf (second night on) is bigger and darker than a stray.
+    const big = w.brave ? 1.15 : 1;
     ctx.save();
     ctx.translate(w.x, w.y);
+    // Ground shadow, so the wolf sits on the grass instead of floating.
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(0, 14, 24 * big, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.rotate(dir);
+    ctx.scale(big, big);
     // Tail.
     ctx.strokeStyle = PALETTE.wolfDark;
     ctx.lineWidth = 5;
@@ -217,38 +233,58 @@ export function createRenderer(canvas) {
     ctx.moveTo(-20, 0);
     ctx.quadraticCurveTo(-30, -6, -32, -12);
     ctx.stroke();
-    // Legs, so the silhouette reads as a wolf and not a fish.
+    // Four legs, so the silhouette reads as a wolf and not a fish.
     ctx.strokeStyle = PALETTE.wolfDark;
     ctx.lineWidth = 3;
-    for (const lx of [-8, 8]) {
+    for (const lx of [-10, -2, 8, 14]) {
       ctx.beginPath();
       ctx.moveTo(lx, 10);
       ctx.lineTo(lx, 17);
       ctx.stroke();
     }
-    ctx.fillStyle = PALETTE.wolf;
+    // Bright rim: the body stays readable against dark grass at night.
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 22, 13, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 26, 15, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = w.brave ? '#7d838f' : PALETTE.wolf;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 26, 15, 0, 0, Math.PI * 2);
     ctx.fill();
-    circle(20, 0, 10, PALETTE.wolf);
+    // Head with a long snout and upright ears.
+    circle(24, 0, 12, w.brave ? '#7d838f' : PALETTE.wolf);
+    ctx.fillStyle = w.brave ? '#6a707c' : PALETTE.wolfDark;
+    ctx.beginPath();
+    ctx.moveTo(30, -5);
+    ctx.lineTo(42, 0);
+    ctx.lineTo(30, 5);
+    ctx.closePath();
+    ctx.fill();
+    circle(40, 0, 2.5, '#1c1c1c');
     ctx.fillStyle = PALETTE.wolfDark;
     ctx.beginPath();
-    ctx.moveTo(16, -8);
-    ctx.lineTo(20, -16);
-    ctx.lineTo(24, -7);
+    ctx.moveTo(18, -9);
+    ctx.lineTo(22, -20);
+    ctx.lineTo(27, -8);
     ctx.closePath();
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(16, 8);
-    ctx.lineTo(20, 16);
-    ctx.lineTo(24, 7);
+    ctx.moveTo(18, 9);
+    ctx.lineTo(22, 20);
+    ctx.lineTo(27, 8);
     ctx.closePath();
     ctx.fill();
-    // Eyes glow, so a wolf reads at night.
-    ctx.fillStyle = PALETTE.wolfEye;
+    // Red eyes with a bright rim, so a wolf reads at night and in thumbnails.
+    ctx.fillStyle = 'rgba(255, 83, 71, 0.35)';
     ctx.beginPath();
-    ctx.arc(26, -3, 3, 0, Math.PI * 2);
-    ctx.arc(26, 3, 3, 0, Math.PI * 2);
+    ctx.arc(29, -4, 5, 0, Math.PI * 2);
+    ctx.arc(29, 4, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff5347';
+    ctx.beginPath();
+    ctx.arc(29, -4, 3, 0, Math.PI * 2);
+    ctx.arc(29, 4, 3, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
     // Health pips above a hurt wolf.
@@ -271,13 +307,19 @@ export function createRenderer(canvas) {
     ctx.beginPath();
     ctx.ellipse(0, 12, 16, 6, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Axe swing arc.
+    // Axe swing: a thin trail with a bright blade at the leading edge.
     if (p.swing > 0) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(0, 0, 52, p.angle - 0.9, p.angle + 0.9);
       ctx.stroke();
+      const bx = Math.cos(p.angle + 0.9) * 52;
+      const by = Math.sin(p.angle + 0.9) * 52;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(bx, by, 4, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.rotate(p.angle);
     ctx.fillStyle = '#8a6f3f';
@@ -289,21 +331,24 @@ export function createRenderer(canvas) {
     ctx.lineTo(40, 9);
     ctx.closePath();
     ctx.fill();
+    // Eyes sit on the aiming side of the hood, so the survivor faces the mouse.
+    circle(5, -4, 3, '#1c1c1c');
+    circle(5, 4, 3, '#1c1c1c');
     ctx.rotate(-p.angle);
     // Body: hooded survivor.
     circle(0, 0, 16, PALETTE.player);
     circle(0, -2, 11, PALETTE.playerDark);
-    circle(-4, -4, 3, '#1c1c1c');
-    circle(4, -4, 3, '#1c1c1c');
     ctx.restore();
   }
 
   function nightAlpha(clock) {
     const f = clock / DAY_LENGTH;
     if (f < 0.55) return 0;
-    if (f < 0.68) return ((f - 0.55) / 0.13) * 0.42;
-    if (f < 0.92) return 0.42;
-    return ((1 - f) / 0.08) * 0.42;
+    if (f < 0.68) return ((f - 0.55) / 0.13) * 0.65;
+    if (f < 0.98) return 0.65;
+    // The dark lifts only in the last 2% of the night, so what you see is the
+    // phase the HUD names: no bright field while it still says "night".
+    return ((1 - f) / 0.02) * 0.65;
   }
 
   function drawHud(state) {
@@ -336,7 +381,8 @@ export function createRenderer(canvas) {
     ctx.stroke();
     text(`Day ${state.day} — ${phase}`, cx + 28, cy + 5, 14, PALETTE.muted, 'left');
     text(`Score ${state.score}`, 1064, 30, 20, PALETTE.text, 'left', true);
-    text(`🐺 ${state.slain}   🌲 ${state.gathered}`, 1064, 50, 14, PALETTE.muted, 'left');
+    text(`Kills ${state.slain}   ·   Gathered ${state.gathered}`, 1064, 50, 14, PALETTE.muted, 'left');
+    if (state.muted) text('MUTED (M)', 1240, 30, 13, PALETTE.danger, 'right', true);
     const goal = state.nights >= 3 ? 'You survived 3 nights — keep going!' : `Survive ${3 - state.nights} more night${3 - state.nights === 1 ? '' : 's'} — Day ${state.day}`;
     text(goal, 300, 32, 16, PALETTE.gold, 'left');
   }
@@ -361,13 +407,14 @@ export function createRenderer(canvas) {
       text(`× ${count}`, x + 10, y + 37, 15, count > 0 ? PALETTE.gold : PALETTE.muted, 'left', true);
       x += w + 8;
     }
-    // Build menu, right side.
-    const bx = FIELD.width - 268;
-    const by = FIELD.height - 178;
+    // Build menu, right side: name + cost, then a one-line effect, so the
+    // first open already tells the player what each building is for.
+    const bx = FIELD.width - 316;
+    const by = FIELD.height - 196;
     ctx.fillStyle = 'rgba(12,18,28,0.8)';
-    ctx.fillRect(bx, by, 252, 108);
+    ctx.fillRect(bx, by, 300, 132);
     ctx.strokeStyle = PALETTE.hudBorder;
-    ctx.strokeRect(bx + 0.5, by + 0.5, 252, 108);
+    ctx.strokeRect(bx + 0.5, by + 0.5, 300, 132);
     text('Build  (aim, then press key)', bx + 12, by + 20, 13, PALETTE.muted, 'left');
     const builds = [
       ['1', BUILD.campfire], ['2', BUILD.shelter], ['3', BUILD.spikes],
@@ -375,11 +422,13 @@ export function createRenderer(canvas) {
     let row = 0;
     for (const [key, b] of builds) {
       const ok = inv.wood >= b.wood && inv.stone >= b.stone && inv.fiber >= b.fiber;
-      const cost = `${b.wood}🌲 ${b.stone}🪨${b.fiber ? ` ${b.fiber}🌾` : ''}`;
-      text(`[${key}] ${b.name}`, bx + 12, by + 44 + row * 22, 14, ok ? PALETTE.text : PALETTE.muted, 'left', ok);
-      text(cost, bx + 128, by + 44 + row * 22, 13, ok ? PALETTE.gold : PALETTE.muted, 'left');
+      const cost = `${b.wood} Wood ${b.stone} Stone${b.fiber ? ` ${b.fiber} Fiber` : ''}`;
+      text(`[${key}] ${b.name}`, bx + 12, by + 46 + row * 34, 14, ok ? PALETTE.text : PALETTE.muted, 'left', ok);
+      text(cost, bx + 150, by + 46 + row * 34, 13, ok ? PALETTE.gold : PALETTE.muted, 'left');
+      text(b.desc, bx + 12, by + 64 + row * 34, 12, PALETTE.muted, 'left');
       row += 1;
     }
+    text('WASD / Arrows move · Mouse aim', 16, FIELD.height - 86, 13, PALETTE.muted, 'left');
     text('Q eat berry · R eat meat · F cook by fire · P pause · M mute', 16, FIELD.height - 66, 13, PALETTE.muted, 'left');
     text('Click / E: chop, mine, pick, attack', 16, FIELD.height - 46, 13, PALETTE.muted, 'left');
   }
@@ -420,22 +469,31 @@ export function createRenderer(canvas) {
     for (const s of state.structures) drawStructure(s, state.clock);
     for (const w of state.wolves) if (w.active) drawWolf(w, state.player);
     drawPlayer(state);
-    // Night falls over everything except the firelight.
+    // Night falls over everything except the firelight. The glow is redrawn
+    // after the dark (same 130 radius as the healing ring), and so are the
+    // flames, so a lit campfire still looks hot at midnight. A vignette
+    // darkens the corners so night reads even in a 400px thumbnail.
     const alpha = nightAlpha(state.clock);
     if (alpha > 0) {
       ctx.fillStyle = PALETTE.night;
       ctx.globalAlpha = alpha;
       ctx.fillRect(0, 0, FIELD.width, FIELD.height);
       ctx.globalAlpha = 1;
+      const vig = ctx.createRadialGradient(640, 360, 300, 640, 360, 760);
+      vig.addColorStop(0, 'rgba(0,0,12,0)');
+      vig.addColorStop(1, 'rgba(0,0,12,0.28)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, FIELD.width, FIELD.height);
       for (const s of state.structures) {
         if (s.kind !== 'campfire') continue;
-        const glow = ctx.createRadialGradient(s.x, s.y, 6, s.x, s.y, 150);
+        const glow = ctx.createRadialGradient(s.x, s.y, 6, s.x, s.y, 130);
         glow.addColorStop(0, 'rgba(255, 170, 70, 0.34)');
         glow.addColorStop(1, 'rgba(255, 120, 40, 0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(s.x, s.y, 150, 0, Math.PI * 2);
+        ctx.arc(s.x, s.y, 130, 0, Math.PI * 2);
         ctx.fill();
+        drawFlame(s, state.clock);
       }
     }
     drawFloats(state);
@@ -444,12 +502,16 @@ export function createRenderer(canvas) {
       drawPanel('ASHWOOD', [
         'Survive the night. Chop wood, gather berries,',
         'build a campfire — and keep the wolves at bay.',
+        'WASD / Arrows move · Mouse aim · Click / E chop',
+        '1/2/3 build · Q/R eat · F cook · P pause · M mute',
         `Best run: ${best} points`,
       ], 'Press Space or click to start', PALETTE.gold);
       return;
     }
     drawHud(state);
-    drawInventory(state);
+    // The inventory and build menu belong to play only: on the death and
+    // victory panels they would cover the survivor and the panel itself.
+    if (screen === SCREEN_PLAY || screen === SCREEN_PAUSED) drawInventory(state);
     if (screen === SCREEN_PAUSED) {
       drawPanel('Paused', ['The island waits for you.'], 'Press P to resume');
     } else if (screen === SCREEN_OVER) {
@@ -463,7 +525,7 @@ export function createRenderer(canvas) {
         `Days lived: ${state.day}   ·   Score: ${state.score}`,
         'The dawn is yours. Keep playing, or start a new run.',
         `Best run: ${best} points`,
-      ], 'Press Space to keep playing', PALETTE.good);
+      ], 'Press Space to keep playing · R for a new run', PALETTE.good);
     }
   }
 

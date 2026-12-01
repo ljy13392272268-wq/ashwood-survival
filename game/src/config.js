@@ -27,22 +27,22 @@ export const PLAYER = {
 export const VITALS = {
   healthMax: 100,
   hungerMax: 100,
-  hungerDrain: 0.42, // hunger points per second while alive
+  hungerDrain: 0.65, // hunger points per second while alive: a full run costs ~177, so food is not optional
   starveDamage: 4.0, // health per second while hunger is 0 (beats a campfire's heal)
   berryHunger: 26,
   meatHunger: 12,
   meatHealth: -6, // raw meat is risky food
   cookedHunger: 38,
   fireHeal: 2.5, // health per second resting by a lit campfire
-  shelterHeal: 2.0, // health per second resting by a shelter
+  shelterHeal: 3.0, // health per second resting by a shelter: the fastest rest, but it does not scare wolves
   wolfBite: 9,
 };
 
-/** Costs are [wood, stone, fiber]. */
+/** Costs are [wood, stone, fiber]; desc is the one-line effect shown in the build menu. */
 export const BUILD = {
-  campfire: { wood: 5, stone: 3, fiber: 0, name: 'Campfire', key: '1' },
-  shelter: { wood: 8, stone: 0, fiber: 4, name: 'Shelter', key: '2' },
-  spikes: { wood: 4, stone: 2, fiber: 0, name: 'Spikes', key: '3' },
+  campfire: { wood: 5, stone: 3, fiber: 0, name: 'Campfire', key: '1', desc: 'Heals 2.5/s · wolves keep away' },
+  shelter: { wood: 8, stone: 0, fiber: 4, name: 'Shelter', key: '2', desc: 'Heals 3.0/s · fastest rest' },
+  spikes: { wood: 4, stone: 2, fiber: 0, name: 'Spikes', key: '3', desc: 'Hurts wolves · 3 uses' },
 };
 
 export const NODE = {
@@ -98,7 +98,7 @@ export const PALETTE = {
   danger: '#ff6b5e',
   good: '#8fd07a',
   gold: '#ffcf5c',
-  night: '#0a1230',
+  night: '#070d26',
 };
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
