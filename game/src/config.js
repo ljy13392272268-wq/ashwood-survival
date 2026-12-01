@@ -41,7 +41,7 @@ export const VITALS = {
 /** Costs are [wood, stone, fiber]; desc is the one-line effect shown in the build menu. */
 export const BUILD = {
   campfire: { wood: 5, stone: 3, fiber: 0, name: 'Campfire', key: '1', desc: 'Heals 2.5/s · wolves keep away' },
-  shelter: { wood: 8, stone: 0, fiber: 4, name: 'Shelter', key: '2', desc: 'Heals 3.0/s · fastest rest' },
+  shelter: { wood: 8, stone: 0, fiber: 4, name: 'Shelter', key: '2', desc: 'Heals 3.0/s · fastest · no wolf fear' },
   spikes: { wood: 4, stone: 2, fiber: 0, name: 'Spikes', key: '3', desc: 'Hurts wolves · 3 uses' },
 };
 

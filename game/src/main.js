@@ -10,9 +10,12 @@
 import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld, EVENT_BUILD, EVENT_COOK, EVENT_DIED, EVENT_HIT, EVENT_PICKUP, EVENT_WOLF_DIED, EVENT_WON } from './world.js';
-import { ACTION_CONFIRM, ACTION_EAT_MEAT, ACTION_PAUSE, createInput } from './input.js';
+import { ACTION_BUILD_FIRE, ACTION_BUILD_SHELTER, ACTION_BUILD_SPIKES, ACTION_CONFIRM, ACTION_COOK, ACTION_EAT_BERRY, ACTION_EAT_MEAT, ACTION_MUTE, ACTION_PAUSE, createInput } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WON } from './render.js';
 import { stageShot } from './shots.js';
+
+/** Gameplay one-shot bits: everything the world spends, as opposed to UI bits. */
+const GAMEPLAY_ACTIONS = ACTION_EAT_BERRY | ACTION_EAT_MEAT | ACTION_BUILD_FIRE | ACTION_BUILD_SHELTER | ACTION_BUILD_SPIKES | ACTION_COOK | ACTION_MUTE;
 
 /** The longest frame the loop catches up on; a longer stall (a hidden tab) is dropped, not replayed. */
 const MAX_FRAME = 0.25;
@@ -26,6 +29,16 @@ const canvas = document.getElementById('game');
 const status = document.getElementById('status');
 const world = createWorld(createRandom(seed));
 const renderer = createRenderer(canvas);
+// One input module for both paths: the game loop reads it every frame, and the
+// screenshot bot injects scripted presses into it, so staged scenes travel the
+// same queue a keyboard press fills.
+const input = createInput(canvas, (clientX, clientY) => {
+  const rect = canvas.getBoundingClientRect();
+  const scale = Math.min(rect.width / 1280, rect.height / 720);
+  const ox = (rect.width - 1280 * scale) / 2;
+  const oy = (rect.height - 720 * scale) / 2;
+  return { x: (clientX - rect.left - ox) / scale, y: (clientY - rect.top - oy) / scale };
+});
 
 // ---- tiny synth: no audio files, everything is an oscillator blip ----
 let audio = null;
@@ -75,7 +88,7 @@ function saveBest(value) {
 }
 
 function runShot(name) {
-  const scene = stageShot(name, world);
+  const scene = stageShot(name, world, input, seed);
   let painted = 0;
   function paint() {
     renderer.draw(world.state, scene.screen, scene.best);
@@ -90,25 +103,24 @@ function runShot(name) {
 }
 
 function runGame() {
-  const input = createInput(canvas, (clientX, clientY) => {
-    const rect = canvas.getBoundingClientRect();
-    const scale = Math.min(rect.width / 1280, rect.height / 720);
-    const ox = (rect.width - 1280 * scale) / 2;
-    const oy = (rect.height - 720 * scale) / 2;
-    return { x: (clientX - rect.left - ox) / scale, y: (clientY - rect.top - oy) / scale };
-  });
   let screen = SCREEN_TITLE;
   let best = readBest();
   let accumulator = 0;
+  // Gameplay presses waiting for the next step that actually runs.
+  let queuedActions = 0;
   let last = performance.now();
 
   function announce(message) {
     status.textContent = message;
   }
 
-  function startGame() {
-    world.reset();
+  function startGame(keepIsland) {
+    // From the title, keep the island the backdrop already shows: the island
+    // you see is the island you play. A fresh run after death or victory gets
+    // a new island.
+    world.reset(keepIsland ? seed : undefined);
     accumulator = 0;
+    queuedActions = 0;
     screen = SCREEN_PLAY;
     announce('Playing. Survive 3 nights.');
   }
@@ -122,17 +134,19 @@ function runGame() {
     announce(`You did not survive. Score ${world.state.score}. Best ${best}.`);
   }
 
-  // One-shot presses are taken exactly once per frame, here, and handed to the
-  // first step below. handleActions only spends the UI bits (start / pause /
-  // resume / new run); the gameplay bits (build, eat, cook, mute) travel on to
-  // world.step untouched. Taking them twice used to eat them: the first call
-  // cleared the queue and the step got 0, so 1/2/3/Q/R/F/M did nothing.
+  // One-shot presses are taken once per frame, here. handleActions only spends
+  // the UI bits (start / pause / resume / new run); the gameplay bits (build,
+  // eat, cook, mute) are queued and handed to the next step that actually
+  // runs. A frame with no step (a fast display, a 120 Hz screen) must not eat
+  // them: the queue survives until a step consumes it, so a press between two
+  // frames is never lost and never counted twice.
   function handleActions(actions) {
-    if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) startGame();
+    if (actions & ACTION_CONFIRM && screen === SCREEN_TITLE) startGame(true);
+    else if (actions & ACTION_CONFIRM && screen === SCREEN_OVER) startGame(false);
     else if (actions & ACTION_CONFIRM && screen === SCREEN_WON) {
       screen = SCREEN_PLAY;
       announce('Playing on. The dawn is yours — keep going for score.');
-    } else if (actions & ACTION_EAT_MEAT && screen === SCREEN_WON) startGame();
+    } else if (actions & ACTION_EAT_MEAT && screen === SCREEN_WON) startGame(false);
     else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) {
       screen = SCREEN_PAUSED;
       announce('Paused.');
@@ -165,19 +179,24 @@ function runGame() {
     requestAnimationFrame(frame);
     accumulator += Math.min((now - last) / 1000, MAX_FRAME);
     last = now;
-    const pending = input.takeActions();
-    handleActions(pending);
+    const fresh = input.takeActions();
+    handleActions(fresh);
+    queuedActions |= fresh & GAMEPLAY_ACTIONS;
     // The world only advances on the title backdrop and in play. On the won
     // screen it is frozen: nobody gets bitten while reading the victory panel.
+    // A press queued on a paused / won / over screen is dropped, never fired
+    // after the resume.
     if (screen === SCREEN_TITLE || screen === SCREEN_PLAY) {
       let first = true;
       while (accumulator >= STEP && (screen === SCREEN_TITLE || screen === SCREEN_PLAY)) {
-        step(first ? pending : 0);
+        step(first ? queuedActions : 0);
+        if (first) queuedActions = 0;
         first = false;
         accumulator -= STEP;
       }
     } else {
       accumulator = 0;
+      queuedActions = 0;
     }
     renderer.draw(world.state, screen, best);
   }

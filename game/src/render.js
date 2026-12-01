@@ -233,58 +233,63 @@ export function createRenderer(canvas) {
     ctx.moveTo(-20, 0);
     ctx.quadraticCurveTo(-30, -6, -32, -12);
     ctx.stroke();
-    // Four legs, so the silhouette reads as a wolf and not a fish.
+    // Four longer legs, so the silhouette reads as a wolf and not a fish.
     ctx.strokeStyle = PALETTE.wolfDark;
     ctx.lineWidth = 3;
     for (const lx of [-10, -2, 8, 14]) {
       ctx.beginPath();
-      ctx.moveTo(lx, 10);
-      ctx.lineTo(lx, 17);
+      ctx.moveTo(lx, 8);
+      ctx.lineTo(lx, 19);
       ctx.stroke();
     }
-    // Bright rim: the body stays readable against dark grass at night.
+    // Slimmer body with a pale belly: the round grey blob of v2 read as a
+    // mouse in thumbnails. Darker flanks, lighter belly, longer snout.
     ctx.strokeStyle = 'rgba(255,255,255,0.28)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 26, 15, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 23, 11, 0, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = w.brave ? '#7d838f' : PALETTE.wolf;
+    ctx.fillStyle = w.brave ? '#6f757f' : '#878d99';
     ctx.beginPath();
-    ctx.ellipse(0, 0, 26, 15, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 23, 11, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Head with a long snout and upright ears.
-    circle(24, 0, 12, w.brave ? '#7d838f' : PALETTE.wolf);
-    ctx.fillStyle = w.brave ? '#6a707c' : PALETTE.wolfDark;
+    ctx.fillStyle = '#c3c8d0';
     ctx.beginPath();
-    ctx.moveTo(30, -5);
-    ctx.lineTo(42, 0);
-    ctx.lineTo(30, 5);
+    ctx.ellipse(2, 4, 17, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Head with a longer snout and taller upright ears.
+    circle(22, 0, 10.5, w.brave ? '#6f757f' : '#878d99');
+    ctx.fillStyle = w.brave ? '#5a606c' : PALETTE.wolfDark;
+    ctx.beginPath();
+    ctx.moveTo(28, -4.5);
+    ctx.lineTo(46, 0);
+    ctx.lineTo(28, 4.5);
     ctx.closePath();
     ctx.fill();
-    circle(40, 0, 2.5, '#1c1c1c');
+    circle(44, 0, 2.5, '#1c1c1c');
     ctx.fillStyle = PALETTE.wolfDark;
     ctx.beginPath();
-    ctx.moveTo(18, -9);
-    ctx.lineTo(22, -20);
-    ctx.lineTo(27, -8);
+    ctx.moveTo(16, -8);
+    ctx.lineTo(20, -22);
+    ctx.lineTo(26, -7);
     ctx.closePath();
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(18, 9);
-    ctx.lineTo(22, 20);
-    ctx.lineTo(27, 8);
+    ctx.moveTo(16, 8);
+    ctx.lineTo(20, 22);
+    ctx.lineTo(26, 7);
     ctx.closePath();
     ctx.fill();
     // Red eyes with a bright rim, so a wolf reads at night and in thumbnails.
     ctx.fillStyle = 'rgba(255, 83, 71, 0.35)';
     ctx.beginPath();
-    ctx.arc(29, -4, 5, 0, Math.PI * 2);
-    ctx.arc(29, 4, 5, 0, Math.PI * 2);
+    ctx.arc(27, -3.5, 5, 0, Math.PI * 2);
+    ctx.arc(27, 3.5, 5, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#ff5347';
     ctx.beginPath();
-    ctx.arc(29, -4, 3, 0, Math.PI * 2);
-    ctx.arc(29, 4, 3, 0, Math.PI * 2);
+    ctx.arc(27, -3.5, 3, 0, Math.PI * 2);
+    ctx.arc(27, 3.5, 3, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
     // Health pips above a hurt wolf.
@@ -331,13 +336,17 @@ export function createRenderer(canvas) {
     ctx.lineTo(40, 9);
     ctx.closePath();
     ctx.fill();
-    // Eyes sit on the aiming side of the hood, so the survivor faces the mouse.
-    circle(5, -4, 3, '#1c1c1c');
-    circle(5, 4, 3, '#1c1c1c');
-    ctx.rotate(-p.angle);
-    // Body: hooded survivor.
+    // Body: hooded survivor — drawn first, so the face sits on top of it.
+    // (Drawing the eyes before the hood buried them: the v2 face was a donut.)
     circle(0, 0, 16, PALETTE.player);
     circle(0, -2, 11, PALETTE.playerDark);
+    // Eyes on the aiming side of the hood, so the survivor faces the mouse:
+    // pale rims with dark pupils, readable against the dark hood.
+    circle(6, -4.5, 3.5, '#f2ede0');
+    circle(6, 4.5, 3.5, '#f2ede0');
+    circle(7, -4.5, 1.8, '#1c1c1c');
+    circle(7, 4.5, 1.8, '#1c1c1c');
+    ctx.rotate(-p.angle);
     ctx.restore();
   }
 
@@ -383,7 +392,9 @@ export function createRenderer(canvas) {
     text(`Score ${state.score}`, 1064, 30, 20, PALETTE.text, 'left', true);
     text(`Kills ${state.slain}   ·   Gathered ${state.gathered}`, 1064, 50, 14, PALETTE.muted, 'left');
     if (state.muted) text('MUTED (M)', 1240, 30, 13, PALETTE.danger, 'right', true);
-    const goal = state.nights >= 3 ? 'You survived 3 nights — keep going!' : `Survive ${3 - state.nights} more night${3 - state.nights === 1 ? '' : 's'} — Day ${state.day}`;
+    // After death the top bar must not still promise survival: it names the run.
+    const goal = state.over ? `You did not survive — Day ${state.day}`
+      : state.nights >= 3 ? 'You survived 3 nights — keep going!' : `Survive ${3 - state.nights} more night${3 - state.nights === 1 ? '' : 's'} — Day ${state.day}`;
     text(goal, 300, 32, 16, PALETTE.gold, 'left');
   }
 
@@ -423,9 +434,12 @@ export function createRenderer(canvas) {
     for (const [key, b] of builds) {
       const ok = inv.wood >= b.wood && inv.stone >= b.stone && inv.fiber >= b.fiber;
       const cost = `${b.wood} Wood ${b.stone} Stone${b.fiber ? ` ${b.fiber} Fiber` : ''}`;
-      text(`[${key}] ${b.name}`, bx + 12, by + 46 + row * 34, 14, ok ? PALETTE.text : PALETTE.muted, 'left', ok);
-      text(cost, bx + 150, by + 46 + row * 34, 13, ok ? PALETTE.gold : PALETTE.muted, 'left');
-      text(b.desc, bx + 12, by + 64 + row * 34, 12, PALETTE.muted, 'left');
+      // 30 px pitch: the third row's effect line lands at by+61+2*30 = by+121,
+      // inside the 132 px panel — v2's 34 px pitch put its baseline on the
+      // panel's bottom edge and cut the text in half.
+      text(`[${key}] ${b.name}`, bx + 12, by + 44 + row * 30, 14, ok ? PALETTE.text : PALETTE.muted, 'left', ok);
+      text(cost, bx + 150, by + 44 + row * 30, 13, ok ? PALETTE.gold : PALETTE.muted, 'left');
+      text(b.desc, bx + 12, by + 61 + row * 30, 12, PALETTE.muted, 'left');
       row += 1;
     }
     text('WASD / Arrows move · Mouse aim', 16, FIELD.height - 86, 13, PALETTE.muted, 'left');

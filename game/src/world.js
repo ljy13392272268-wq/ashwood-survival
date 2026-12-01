@@ -6,6 +6,7 @@
 // createWorld returns, except the small floating-text list.
 
 import { BUILD, DAY_LENGTH, FIELD, NODE, NIGHTS_TO_WIN, PLAYER, STEP, VITALS, WOLF } from './config.js';
+import { createRandom } from './random.js';
 
 export const KIND_TREE = 0;
 export const KIND_ROCK = 1;
@@ -35,6 +36,10 @@ export function phaseOf(clock) {
 }
 
 export function createWorld(random) {
+  // The island layout comes from this stream. reset(seed) re-seeds it, so the
+  // same seed always gives the same island — the title backdrop and the game
+  // that starts from it are one island, not two.
+  let rng = random;
   const player = { x: 640, y: 420, angle: -Math.PI / 2, hurt: 0, swing: 0, swingCd: 0 };
   const nodes = [];
   const structures = [];
@@ -56,15 +61,21 @@ export function createWorld(random) {
       let x = 0;
       let y = 0;
       for (let tries = 0; tries < 20; tries += 1) {
-        x = minX + random() * (maxX - minX);
-        y = minY + random() * (maxY - minY);
+        x = minX + rng() * (maxX - minX);
+        y = minY + rng() * (maxY - minY);
         if (dist(x, y, 640, 420) > 90 && dist(x, y, POND.x, POND.y) > POND.r + 40) break;
       }
-      nodes.push({ kind, x, y, hits, maxHits: hits, active: true, wobble: random() * Math.PI * 2 });
+      nodes.push({ kind, x, y, hits, maxHits: hits, active: true, wobble: rng() * Math.PI * 2 });
     }
   }
 
-  function reset() {
+  /**
+   * Fresh run. With a seed, the island is re-scattered from that seed, so the
+   * same seed always gives the same island; without one the stream continues
+   * and the next island is a new one.
+   */
+  function reset(seed) {
+    if (seed !== undefined) rng = createRandom(seed);
     player.x = 640;
     player.y = 420;
     player.angle = -Math.PI / 2;
@@ -186,16 +197,18 @@ export function createWorld(random) {
     const by = player.y + Math.sin(player.angle) * 52;
     if (bx < 50 || bx > FIELD.width - 50 || by < 70 || by > FIELD.height - 40) return 0;
     if (dist(bx, by, POND.x, POND.y) < POND.r + 30) return 0;
-    // No building on top of a tree, rock, bush, grass tuft or another building:
-    // node radius ~18 + structure half-size ~22, with a little slack.
+    // No building on top of a tree, rock, bush, grass tuft or another building.
+    // The limits are the drawn sizes, not guesses: a structure's stone ring is
+    // 26 wide and a node canopy about 18, so 26 + 18 + 2 = 46 from a node and
+    // 26 + 26 + 2 = 54 from another structure, or the edges visibly overlap.
     for (const n of nodes) {
-      if (n.active && dist(bx, by, n.x, n.y) < 40) {
+      if (n.active && dist(bx, by, n.x, n.y) < 46) {
         addFloat(player.x, player.y - 30, 'Too close to build here', '#ff8a7a');
         return 0;
       }
     }
     for (const s of structures) {
-      if (dist(bx, by, s.x, s.y) < 50) {
+      if (dist(bx, by, s.x, s.y) < 54) {
         addFloat(player.x, player.y - 30, 'Too close to build here', '#ff8a7a');
         return 0;
       }
@@ -213,9 +226,9 @@ export function createWorld(random) {
   function spawnWolf(brave) {
     for (const w of wolves) {
       if (w.active) continue;
-      const edge = random() < 0.5 ? 0 : 1;
-      w.x = edge === 0 ? 40 + random() * 200 : FIELD.width - 240 + random() * 200;
-      w.y = 90 + random() * (FIELD.height - 180);
+      const edge = rng() < 0.5 ? 0 : 1;
+      w.x = edge === 0 ? 40 + rng() * 200 : FIELD.width - 240 + rng() * 200;
+      w.y = 90 + rng() * (FIELD.height - 180);
       w.hp = WOLF.health;
       w.bite = 0;
       w.brave = !!brave;
@@ -288,6 +301,17 @@ export function createWorld(random) {
         player.y = n.y + ((player.y - n.y) / d) * min;
       }
     }
+    // Buildings are solid too: the survivor cannot stand inside a campfire or
+    // a shelter (stone ring 26 + player 16 = 42). Spikes are low and walkable.
+    for (const s of structures) {
+      if (s.kind === 'spikes') continue;
+      const d = dist(player.x, player.y, s.x, s.y);
+      const min = PLAYER.radius + 26;
+      if (d < min && d > 0.01) {
+        player.x = s.x + ((player.x - s.x) / d) * min;
+        player.y = s.y + ((player.y - s.y) / d) * min;
+      }
+    }
     if (player.hurt > 0) player.hurt -= dt;
     if (player.swing > 0) player.swing -= dt;
     if (player.swingCd > 0) player.swingCd -= dt;
@@ -332,10 +356,13 @@ export function createWorld(random) {
     // --- hunger / health ---
     state.hunger = Math.max(0, state.hunger - VITALS.hungerDrain * dt);
     if (state.hunger <= 0) state.health -= VITALS.starveDamage * dt;
+    // Rest heals, but it does not stack: standing between a fire and a shelter
+    // heals at the faster of the two rates, never both. (Stacking to 5.5/s let
+    // a player stand still through every night without ever swinging an axe.)
     const fireNear = nearStructure('campfire', 130);
     const shelterNear = nearStructure('shelter', 120);
-    if (fireNear) state.health = Math.min(VITALS.healthMax, state.health + VITALS.fireHeal * dt);
-    if (shelterNear) state.health = Math.min(VITALS.healthMax, state.health + VITALS.shelterHeal * dt);
+    const heal = Math.max(fireNear ? VITALS.fireHeal : 0, shelterNear ? VITALS.shelterHeal : 0);
+    if (heal > 0) state.health = Math.min(VITALS.healthMax, state.health + heal * dt);
 
     // --- wolves ---
     const night = phase === 'night' || phase === 'dusk';
@@ -365,24 +392,17 @@ export function createWorld(random) {
         tx = fire.x + Math.cos(a) * (WOLF.fireFear + 30);
         ty = fire.y + Math.sin(a) * (WOLF.fireFear + 30);
       }
-      const speed = night ? WOLF.nightSpeed : WOLF.speed;
-      const dx = tx - w.x;
-      const dy = ty - w.y;
-      const len = Math.hypot(dx, dy) || 1;
-      w.x += (dx / len) * speed * dt;
-      w.y += (dy / len) * speed * dt;
-      if (dist(w.x, w.y, player.x, player.y) < PLAYER.radius + WOLF.radius - 4 && w.bite <= 0 && player.hurt <= 0) {
-        state.health -= VITALS.wolfBite;
-        player.hurt = PLAYER.hurtCooldown;
-        w.bite = WOLF.biteCooldown;
-        addFloat(player.x, player.y - 30, `-${VITALS.wolfBite} HP`, '#ff6b5e');
-        events |= EVENT_HIT;
-      }
+      // Spikes: 80 damage a second inside 40 px, and a wolf caught in them
+      // slows to 55%, so one crossing costs about 55 damage — near a kill for
+      // a 36 HP wolf. Each 40 damage spent burns one of the 3 uses (120 total,
+      // about three wolves), then the spikes break.
+      let slowed = false;
       for (const s of structures) {
-        if (s.kind === 'spikes' && dist(w.x, w.y, s.x, s.y) < 34) {
-          w.hp -= 30 * dt;
-          s.dmg = (s.dmg || 0) + 30 * dt;
-          if (s.dmg >= 30) {
+        if (s.kind === 'spikes' && dist(w.x, w.y, s.x, s.y) < 40) {
+          slowed = true;
+          w.hp -= 80 * dt;
+          s.dmg = (s.dmg || 0) + 80 * dt;
+          if (s.dmg >= 40) {
             s.dmg = 0;
             s.uses -= 1;
             if (s.uses <= 0) s.spent = true;
@@ -395,6 +415,21 @@ export function createWorld(random) {
             events |= EVENT_WOLF_DIED;
           }
         }
+      }
+      if (!w.active) continue;
+      let speed = night ? WOLF.nightSpeed : WOLF.speed;
+      if (slowed) speed *= 0.55;
+      const dx = tx - w.x;
+      const dy = ty - w.y;
+      const len = Math.hypot(dx, dy) || 1;
+      w.x += (dx / len) * speed * dt;
+      w.y += (dy / len) * speed * dt;
+      if (dist(w.x, w.y, player.x, player.y) < PLAYER.radius + WOLF.radius - 4 && w.bite <= 0 && player.hurt <= 0) {
+        state.health -= VITALS.wolfBite;
+        player.hurt = PLAYER.hurtCooldown;
+        w.bite = WOLF.biteCooldown;
+        addFloat(player.x, player.y - 30, `-${VITALS.wolfBite} HP`, '#ff6b5e');
+        events |= EVENT_HIT;
       }
     }
     // Spikes that spent their 3 uses break apart.

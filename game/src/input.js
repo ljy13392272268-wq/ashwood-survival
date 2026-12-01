@@ -27,6 +27,10 @@ export function createInput(target, toField) {
   let down = false;
   let actions = 0;
   let swing = false;
+  // The screenshot bot's injection: a scripted {move, mouse, swing, actions}
+  // goes through exactly this module, so staged scenes are reached through the
+  // same queue a keyboard press fills. Null move means "no injection this step".
+  let injectedMove = null;
   const mouse = { x: 640, y: 360, down: false };
 
   function updateMouse(event) {
@@ -86,8 +90,22 @@ export function createInput(target, toField) {
 
   return {
     mouse,
+    /**
+     * Feed a scripted step through this module (screenshot bot only). `move`
+     * is a normalised {x, y} held direction, `mouse` a field point to aim at,
+     * `swing` a click/E press, `actions` ACTION_* flags. Everything lands in
+     * the same queue the keyboard fills, so direction()/takeSwing()/
+     * takeActions() below report it exactly like a real press.
+     */
+    inject({ move, mouse: aim, swing: sw, actions: bits } = {}) {
+      injectedMove = move || null;
+      if (aim) { mouse.x = aim.x; mouse.y = aim.y; }
+      if (sw) swing = true;
+      if (bits) actions |= bits;
+    },
     /** Normalised move direction {x, y}, or {0, 0} when still. */
     direction() {
+      if (injectedMove) return injectedMove;
       const x = (right ? 1 : 0) - (left ? 1 : 0);
       const y = (down ? 1 : 0) - (up ? 1 : 0);
       if (x === 0 && y === 0) return { x: 0, y: 0 };

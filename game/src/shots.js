@@ -3,9 +3,14 @@
 // steered by a simple scripted survivor (walk to the nearest tree and chop it,
 // mine a rock, build a campfire, pick berries, then stand by the fire), so the
 // frame is what a real game really looks like and the same seed always gives the
-// same frame. The bot drives world.step directly with the same ACTION_* flags a
-// keyboard press produces (see main.js: one frame's presses reach the first
-// step); every state it poses — fire built, berries eaten, wolf slain — is one a
+// same frame.
+//
+// The bot drives the game through the real input module: every scripted step is
+// injected into input (input.inject) and the world advances on what input
+// reports — direction(), takeSwing(), takeActions() — exactly as a keyboard
+// press travels. The only staging is composition after the play: the fire,
+// the survivor and the wolves are repositioned for the frame, and the vitals
+// on the cover are set for the shot. Those repositioned states are all ones a
 // player reaches through the real input path.
 
 import { DAY_LENGTH, FIELD, STEP } from './config.js';
@@ -80,9 +85,26 @@ function botStep(world) {
   return { move: { x: 0, y: 0 }, aim: -Math.PI / 2, swing: false, actions: 0 };
 }
 
+/**
+ * One scripted step through the real input module: the bot's move, aim, swing
+ * and actions are injected into input, and the world advances on exactly what
+ * input reports — the same queue a keyboard press fills.
+ */
+function realStep(world, input, act) {
+  const p = world.state.player;
+  input.inject({
+    move: act.move,
+    mouse: { x: p.x + Math.cos(act.aim) * 100, y: p.y + Math.sin(act.aim) * 100 },
+    swing: act.swing,
+    actions: act.actions,
+  });
+  const aim = Math.atan2(input.mouse.y - p.y, input.mouse.x - p.x);
+  return world.step(STEP, input.direction(), aim, input.takeSwing(), input.takeActions());
+}
+
 /** Set `world` to the named scene and return the screen to draw over it. */
-export function stageShot(name, world) {
-  world.reset();
+export function stageShot(name, world, input, seed) {
+  world.reset(seed);
   if (name !== 'cover' && name !== 'night' && name !== 'end') {
     for (let i = 0; i < TITLE_SECONDS / STEP; i += 1) {
       world.step(STEP, { x: 0, y: 0 }, -Math.PI / 2, false, 0, true);
@@ -98,14 +120,18 @@ export function stageShot(name, world) {
     // the fire into the open and stand still — the night takes the survivor.
     for (let i = 0; i < COVER_SECONDS / STEP; i += 1) {
       const act = botStep(world);
-      if (world.step(STEP, act.move, act.aim, act.swing, act.actions) & EVENT_DIED) break;
+      if (realStep(world, input, act) & EVENT_DIED) break;
     }
     for (let i = 0; i < END_LIMIT_SECONDS / STEP; i += 1) {
       const p = world.state.player;
       const d = Math.hypot(760 - p.x, 560 - p.y);
       const move = d > 30 ? { x: (760 - p.x) / d, y: (560 - p.y) / d } : { x: 0, y: 0 };
-      if (world.step(STEP, move, -Math.PI / 2, false, 0) & EVENT_DIED) break;
+      if (realStep(world, input, { move, aim: -Math.PI / 2, swing: false, actions: 0 }) & EVENT_DIED) break;
     }
+    // The death panel spans x 320–960 down to y 480: put the fire out to the
+    // left of it, so the frame still shows the fire that failed to save them.
+    const fire = world.state.structures.find((s) => s.kind === 'campfire');
+    if (fire) { fire.x = 240; fire.y = 560; }
     return { screen: SCREEN_OVER, best: world.state.score };
   }
   // The cover plays in daylight: rewind the clock to dawn first.
@@ -113,34 +139,37 @@ export function stageShot(name, world) {
   const limit = name === 'night' ? NIGHT_SECONDS : COVER_SECONDS;
   for (let i = 0; i < limit / STEP; i += 1) {
     const act = botStep(world);
-    if (world.step(STEP, act.move, act.aim, act.swing, act.actions) & EVENT_DIED) break;
+    if (realStep(world, input, act) & EVENT_DIED) break;
   }
   if (name === 'cover') world.spawnWolf();
   for (let i = 0; i < 90; i += 1) {
     const act = botStep(world);
-    world.step(STEP, act.move, act.aim, act.swing, act.actions);
+    realStep(world, input, act);
+  }
+  // Centre the composition on the campfire: move the fire onto the dirt
+  // clearing in the middle of the field, the survivor beside it, and wolves at
+  // the light's edge — both sides for the night, so the frame reads as a night
+  // attack and not one distant animal. (Staging only: the fire, the kills and
+  // the berries were all reached through the input module above.)
+  const fire = world.state.structures.find((s) => s.kind === 'campfire');
+  if (fire) {
+    fire.x = 640;
+    fire.y = 420;
+    world.state.player.x = fire.x + 62;
+    world.state.player.y = fire.y + 34;
+    world.state.player.angle = Math.atan2(-40, 130);
+    const placed = world.state.wolves.filter((w) => w.active);
+    const spots = name === 'night'
+      ? [[fire.x - 150, fire.y - 46], [fire.x + 160, fire.y + 62]]
+      : [[fire.x + 150, fire.y - 46], [fire.x + 138, fire.y + 62]];
+    placed.slice(0, 2).forEach((w, i) => { w.x = spots[i][0]; w.y = spots[i][1]; });
+    if (placed.length < 2) {
+      world.spawnWolf();
+      const extra = world.state.wolves.find((w) => w.active && !placed.includes(w));
+      if (extra) { extra.x = spots[placed.length][0]; extra.y = spots[placed.length][1]; }
+    }
   }
   if (name === 'cover') {
-    // Centre the composition on the campfire: move the fire onto the dirt
-    // clearing in the middle of the field, the survivor beside it with two
-    // wolves at the light's edge, a half-eaten day in the vitals, and cooked
-    // meat in the pack — one frame that reads as a survival game.
-    const fire = world.state.structures.find((s) => s.kind === 'campfire');
-    if (fire) {
-      fire.x = 640;
-      fire.y = 420;
-      world.state.player.x = fire.x + 62;
-      world.state.player.y = fire.y + 34;
-      world.state.player.angle = Math.atan2(-40, 130);
-      const placed = world.state.wolves.filter((w) => w.active);
-      const spots = [[fire.x + 150, fire.y - 46], [fire.x + 138, fire.y + 62]];
-      placed.slice(0, 2).forEach((w, i) => { w.x = spots[i][0]; w.y = spots[i][1]; });
-      if (placed.length < 2) {
-        world.spawnWolf();
-        const extra = world.state.wolves.find((w) => w.active && !placed.includes(w));
-        if (extra) { extra.x = spots[placed.length][0]; extra.y = spots[placed.length][1]; }
-      }
-    }
     world.state.health = 72;
     world.state.hunger = 58;
     world.state.inv.cooked = 2;
